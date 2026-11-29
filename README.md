@@ -9,7 +9,7 @@ Aplicação QuickPizza executada em container Docker e gerenciada pelo Docker Co
 
 ## Iniciar a aplicação
 
-Na pasta do projeto, execute:
+O Compose usa os valores padrão se você não criar um `.env`. Para personalizar porta e limites, copie o exemplo e edite os valores:
 
 ```bash
-docker compose up -d --build
+cp .env.example .env
