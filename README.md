@@ -1,34 +1,34 @@
 # QuickPizza: ambiente de observabilidade
 
-Projeto da disciplina **DevOps Tools**. O ambiente executa a aplicação QuickPizza em containers e acompanha seu uso de recursos e disponibilidade.
+Projeto final da disciplina **DevOps Tools**. O ambiente executa a aplicação QuickPizza em containers Docker e acompanha suas métricas e disponibilidade.
 
 ## Componentes
 
-- **QuickPizza:** aplicação web, acessível na porta 3333.
+- **QuickPizza:** aplicação web.
 - **cAdvisor:** coleta métricas dos containers.
-- **Prometheus:** consulta e armazena métricas a cada 15 segundos.
-- **Grafana:** apresenta os indicadores em um dashboard.
-- **Uptime Kuma:** verifica se a QuickPizza responde por HTTP e mantém o histórico.
-- **Discord:** recebe os avisos de indisponibilidade e recuperação configurados no Uptime Kuma.
-- **Apache JMeter:** gera requisições para o teste de carga.
+- **Prometheus:** consulta e armazena as métricas a cada 15 segundos.
+- **Grafana:** apresenta os indicadores no dashboard QuickPizza.
+- **Uptime Kuma:** verifica se a aplicação responde por HTTP e registra mudanças de estado.
+- **Discord:** recebe alertas de indisponibilidade e recuperação configurados no Uptime Kuma.
+- **Apache JMeter:** gera requisições HTTP para o teste de carga.
 
 ## Pré-requisitos
 
 - Docker Engine com o comando `docker compose`.
-- Portas `3000`, `3001`, `3333`, `8080` e `9090` livres.
+- Portas `3000`, `3001`, `3333`, `8080` e `9090` disponíveis.
 - Para executar o teste de carga: Java 8 ou superior e Apache JMeter 5.6.3.
 
 ## Iniciar o ambiente
 
 Execute os comandos a partir da raiz do repositório.
 
-O Uptime Kuma usa o volume externo `monitoramento_kuma-dados`. Crie-o antes da primeira inicialização:
+O Uptime Kuma usa o volume externo `monitoramento_kuma-dados`. Em uma instalação nova, crie o volume antes de iniciar os containers:
 
 ```bash
 docker volume create monitoramento_kuma-dados
 ```
 
-Esse comando preserva o volume se ele já existir. Em uma instalação nova, o Kuma iniciará sem os monitores e o histórico da outra máquina; configure o monitor novamente pela interface.
+Se o volume já existir, o comando o mantém. Em outra máquina, o volume começa sem os monitores e o histórico da VM; configure o monitor pela interface do Uptime Kuma.
 
 Crie o arquivo local de variáveis e inicie os serviços:
 
@@ -39,7 +39,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-O `.env` é local e não deve ser enviado ao Git. Se não houver um `.env`, o Compose usará os valores padrão definidos nos arquivos do projeto.
+O arquivo `.env` é local e não deve ser enviado ao Git. Sem ele, o Compose usa os valores padrão definidos no projeto.
 
 Confira se a aplicação responde:
 
@@ -49,7 +49,7 @@ curl -i http://localhost:3333/health
 
 A resposta esperada é HTTP `200`.
 
-## Acessar os serviços
+## Endereços dos serviços
 
 | Serviço | Endereço | Uso |
 |---|---|---|
@@ -61,33 +61,32 @@ A resposta esperada é HTTP `200`.
 
 ## Configurar o Grafana
 
-Em uma instalação nova, entre no Grafana e configure a fonte de dados Prometheus:
+Em uma instalação nova:
 
-1. Abra **Connections → Data sources** e adicione **Prometheus**.
-2. Em **Prometheus server URL**, informe `http://prometheus:9090`.
-3. Salve e teste a conexão.
-4. Importe o arquivo JSON do dashboard que está em `grafana/dashboards/`.
+1. Entre no Grafana. No primeiro acesso, altere a senha padrão.
+2. Abra **Connections → Data sources** e adicione **Prometheus**.
+3. Informe `http://prometheus:9090` como URL do servidor.
+4. Salve e teste a conexão.
+5. Importe o JSON do dashboard em `grafana/dashboards/`.
 
-A URL da fonte de dados usa o nome `prometheus` porque o Grafana acessa o Prometheus pela rede Docker. No primeiro acesso, troque a senha padrão do Grafana.
+O Grafana usa o nome `prometheus` porque os serviços se comunicam pela rede Docker.
 
-## Métricas e dashboard
+## Métricas do dashboard
 
-O cAdvisor coleta as métricas dos containers. O Prometheus consulta o cAdvisor e armazena os dados; o Grafana usa essas séries para desenhar o dashboard.
+O cAdvisor coleta métricas dos containers. O Prometheus consulta o cAdvisor e armazena os dados; o Grafana consulta o Prometheus para gerar os painéis.
 
-O dashboard QuickPizza contém painéis para:
+O dashboard apresenta:
 
 - **CPU:** taxa de uso do processador pelo container.
-- **Memória RAM:** memória de trabalho usada pelo container.
+- **Memória RAM:** memória de trabalho utilizada.
 - **Rede:** bytes recebidos (**Entrada**) e transmitidos (**Saída**) por segundo.
-- **Atividade:** tempo de execução do container conforme a métrica configurada no painel.
+- **Atividade:** o painel usa `time() - container_last_seen`. O valor representa o tempo desde a última observação do cAdvisor, não o tempo total de execução do container.
 
-As consultas de rede são separadas: `container_network_receive_bytes_total` representa entrada e `container_network_transmit_bytes_total` representa saída. Se o container reiniciar, o tempo de atividade volta a contar a partir do novo início.
+O arquivo `prometheus/prometheus.yml` define a coleta a cada 15 segundos e os alvos do Prometheus e do cAdvisor. Para conferir o estado dos alvos, abra http://localhost:9090/targets e verifique se aparecem como **UP**.
 
-Para conferir a coleta, abra http://localhost:9090/targets e verifique se os alvos configurados estão como **UP**.
+## Configurar o monitor e os alertas
 
-## Configurar o monitor e as notificações
-
-Na interface do Uptime Kuma, crie um monitor do tipo **HTTP(s)** com estes dados:
+No Uptime Kuma, crie um monitor do tipo **HTTP(s)** com os seguintes dados:
 
 | Campo | Valor |
 |---|---|
@@ -95,11 +94,11 @@ Na interface do Uptime Kuma, crie um monitor do tipo **HTTP(s)** com estes dados
 | URL | `http://quickpizza:3333/health` |
 | Intervalo | 20 segundos |
 
-O endereço `quickpizza` é o nome do serviço na rede Docker. Não use `localhost` nessa URL: dentro do container, `localhost` apontaria para o próprio Kuma.
+Use `quickpizza` como host porque esse é o nome do serviço na rede Docker. Dentro de um container, `localhost` aponta para o próprio container.
 
-Configure a integração com Discord na área de notificações do Uptime Kuma e associe-a ao monitor. O webhook é secreto: não o inclua neste README, no repositório ou em capturas de tela.
+Configure a integração com o Discord na área de notificações do Uptime Kuma e associe-a ao monitor. O webhook é secreto e não deve aparecer no README, nos arquivos versionados ou nas capturas.
 
-## Executar os cenários de disponibilidade
+## Cenários de disponibilidade
 
 ### Indisponibilidade
 
@@ -107,7 +106,7 @@ Configure a integração com Discord na área de notificações do Uptime Kuma e
 docker compose stop quickpizza
 ```
 
-Aguarde o Uptime Kuma detectar a falha. Confira a mudança de estado, o evento no histórico e o alerta no Discord.
+Aguarde o Uptime Kuma identificar a falha. Confira a mudança de estado, o registro no histórico e o alerta no Discord.
 
 ### Recuperação
 
@@ -115,13 +114,18 @@ Aguarde o Uptime Kuma detectar a falha. Confira a mudança de estado, o evento n
 docker compose start quickpizza
 ```
 
-Aguarde o Uptime Kuma detectar a resposta HTTP `200`. Confira o retorno ao estado ligado, o registro no histórico e o aviso de recuperação no Discord.
+Aguarde o Uptime Kuma reconhecer a resposta HTTP `200`. Confira a mudança de estado, o histórico e o alerta de recuperação no Discord.
 
-## Executar o teste de carga
+## Teste de carga com Apache JMeter
 
-O plano `teste.jmx` usa 150 usuários virtuais, 10 requisições por usuário e consulta o endpoint `/health`. A execução deve ser feita em modo de linha de comando.
+O plano `teste.jmx` configura:
 
-A partir da raiz do repositório:
+- 150 usuários virtuais (threads).
+- Ramp-up de 60 segundos.
+- 10 repetições por usuário, totalizando 1.500 requisições.
+- Requisição `GET /health` para `localhost:3333`.
+
+Para executar o teste em modo de linha de comando:
 
 ```bash
 PASTA="$HOME/quickpizza-carga-$(date +%Y%m%d-%H%M%S)"
@@ -135,39 +139,56 @@ mkdir -p "$PASTA"
   -o "$PASTA/relatorio-html"
 ```
 
-Durante a execução, acompanhe CPU, memória e rede no Grafana. O comando salva os resultados JTL e o relatório HTML na pasta criada dentro de `$HOME`.
+O comando salva o arquivo JTL e o relatório HTML na pasta criada dentro de `$HOME`. O relatório HTML incluído no repositório está em `relatorio_html/index.html` e foi gerado a partir de `resultado_ok.jtl`.
 
-Em uma execução registrada em **30/11/2026**, o teste concluiu 1.500 requisições, sem erros HTTP. O tempo médio foi de 5 ms, o máximo de 538 ms e a vazão aproximada de 25,1 requisições por segundo. Esses resultados correspondem ao padrão de carga e ao endpoint `/health` utilizados nessa execução; não representam necessariamente uma jornada completa pela aplicação.
+### Resultados do relatório HTML incluído
+
+A execução registrada ocorreu em **30/11/2026, das 20:56 às 20:57**:
+
+| Medida | Resultado |
+|---|---:|
+| Requisições | 1.500 |
+| Falhas HTTP | 0 (0%) |
+| Tempo médio | 9,76 ms |
+| Mediana | 2 ms |
+| p90 | 28 ms |
+| p95 | 40 ms |
+| p99 | 100 ms |
+| Máximo | 159 ms |
+| Vazão média | 25,26 requisições/s |
+
+Todas as requisições concluíram sem falha. A mediana de 2 ms mostra que pelo menos metade das respostas foi rápida; os percentis e o máximo mostram que algumas respostas demoraram mais. O teste foi feito contra `/health`, um endpoint leve, então os resultados não representam o custo de todas as funcionalidades da aplicação.
+
+A captura do Grafana mostra outra janela, aproximadamente entre 21:10 e 22:05, com um pico perto de 21:58. Ela parece corresponder a uma execução posterior ao relatório HTML acima. Os resultados de execuções diferentes não devem ser apresentados como se fossem do mesmo teste. Para correlacionar um único teste, incluam o JTL e o relatório HTML da execução mostrada no Grafana, ou capturem o Grafana no intervalo da execução de `resultado_ok.jtl`.
 
 ## Evidências
 
-Organize as capturas no repositório, sem exibir senhas ou o webhook:
+As capturas e os relatórios estão organizados nestes locais:
 
 ```text
 screenshots/
 ├── grafana/
 ├── kuma/
-├── discord/
-└── jmeter/
+└── discord/
+
+evidencias-devops-relatorio/
+relatorio_html/
+resultado_ok.jtl
+teste.jmx
 ```
 
-Inclua:
-
-- Dashboard do Grafana durante o teste de carga.
-- Monitor e histórico do Uptime Kuma durante a indisponibilidade e a recuperação.
-- Alertas de queda e recuperação recebidos no Discord.
-- Plano e resultado do teste do JMeter.
+As evidências incluem o dashboard do Grafana, o monitor do Uptime Kuma em queda e recuperação, as notificações do Discord e o relatório do JMeter. O arquivo `teste.jmx` registra a configuração do plano.
 
 ## Arquivos principais
 
 - `docker-compose.yml`: serviços, rede e volumes.
 - `quickpizza/Dockerfile`: construção da imagem da aplicação.
 - `prometheus/prometheus.yml`: alvos e intervalo de coleta.
-- `grafana/dashboards/`: dashboard exportado do Grafana.
-- `.env.example`: exemplo de variáveis locais, sem segredos.
-- `teste.jmx`: plano de teste do JMeter.
-
-O Prometheus, Grafana e Uptime Kuma armazenam dados em volumes Docker. O comando `docker compose down` encerra os serviços, mas mantém os volumes. Evite remover os volumes se quiser preservar os dados.
+- `grafana/dashboards/`: dashboard exportado.
+- `.env.example`: exemplo das variáveis locais, sem segredos.
+- `teste.jmx`: plano do Apache JMeter.
+- `resultado_ok.jtl`: resultados usados no relatório HTML.
+- `relatorio_html/index.html`: relatório HTML do JMeter.
 
 ## Encerrar o ambiente
 
@@ -175,6 +196,8 @@ O Prometheus, Grafana e Uptime Kuma armazenam dados em volumes Docker. O comando
 docker compose down
 ```
 
+Esse comando encerra os containers, mas mantém os volumes nomeados. Evite remover os volumes se quiser preservar os dados do Prometheus, Grafana e Uptime Kuma.
+
 ## Segurança
 
-Não versione `.env`, senhas, tokens ou webhooks. O `.env.example` deve conter apenas valores de exemplo. Revise as capturas antes de adicioná-las ao Git.
+Não versione `.env`, senhas, tokens ou webhooks. O `.env.example` deve conter apenas nomes de variáveis e valores de exemplo. Revise as capturas antes de adicioná-las ao Git.
