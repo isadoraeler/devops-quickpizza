@@ -107,4 +107,74 @@ Configure a integração com Discord na área de notificações do Uptime Kuma e
 docker compose stop quickpizza
 ```
 
-Aguarde o Uptime Kuma detectar a falha. Confira a mudança de estado, o evento no histórico e o
+Aguarde o Uptime Kuma detectar a falha. Confira a mudança de estado, o evento no histórico e o alerta no Discord.
+
+### Recuperação
+
+```bash
+docker compose start quickpizza
+```
+
+Aguarde o Uptime Kuma detectar a resposta HTTP `200`. Confira o retorno ao estado ligado, o registro no histórico e o aviso de recuperação no Discord.
+
+## Executar o teste de carga
+
+O plano `teste.jmx` usa 150 usuários virtuais, 10 requisições por usuário e consulta o endpoint `/health`. A execução deve ser feita em modo de linha de comando.
+
+A partir da raiz do repositório:
+
+```bash
+PASTA="$HOME/quickpizza-carga-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$PASTA"
+
+~/apache-jmeter-5.6.3/bin/jmeter \
+  -n \
+  -t teste.jmx \
+  -l "$PASTA/resultados.jtl" \
+  -e \
+  -o "$PASTA/relatorio-html"
+```
+
+Durante a execução, acompanhe CPU, memória e rede no Grafana. O comando salva os resultados JTL e o relatório HTML na pasta criada dentro de `$HOME`.
+
+Em uma execução registrada em **30/11/2026**, o teste concluiu 1.500 requisições, sem erros HTTP. O tempo médio foi de 5 ms, o máximo de 538 ms e a vazão aproximada de 25,1 requisições por segundo. Esses resultados correspondem ao padrão de carga e ao endpoint `/health` utilizados nessa execução; não representam necessariamente uma jornada completa pela aplicação.
+
+## Evidências
+
+Organize as capturas no repositório, sem exibir senhas ou o webhook:
+
+```text
+screenshots/
+├── grafana/
+├── uptime-kuma/
+├── discord/
+└── jmeter/
+```
+
+Inclua:
+
+- Dashboard do Grafana durante o teste de carga.
+- Monitor e histórico do Uptime Kuma durante a indisponibilidade e a recuperação.
+- Alertas de queda e recuperação recebidos no Discord.
+- Plano e resultado do teste do JMeter.
+
+## Arquivos principais
+
+- `docker-compose.yml`: serviços, rede e volumes.
+- `quickpizza/Dockerfile`: construção da imagem da aplicação.
+- `prometheus/prometheus.yml`: alvos e intervalo de coleta.
+- `grafana/dashboards/`: dashboard exportado do Grafana.
+- `.env.example`: exemplo de variáveis locais, sem segredos.
+- `teste.jmx`: plano de teste do JMeter.
+
+O Prometheus, Grafana e Uptime Kuma armazenam dados em volumes Docker. O comando `docker compose down` encerra os serviços, mas mantém os volumes. Evite remover os volumes se quiser preservar os dados.
+
+## Encerrar o ambiente
+
+```bash
+docker compose down
+```
+
+## Segurança
+
+Não versione `.env`, senhas, tokens ou webhooks. O `.env.example` deve conter apenas valores de exemplo. Revise as capturas antes de adicioná-las ao Git.
