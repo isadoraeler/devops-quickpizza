@@ -146,7 +146,7 @@ Organize as capturas no repositório, sem exibir senhas ou o webhook:
 ```text
 screenshots/
 ├── grafana/
-├── uptime-kuma/
+├── kuma/
 ├── discord/
 └── jmeter/
 ```
