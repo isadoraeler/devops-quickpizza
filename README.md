@@ -1,66 +1,105 @@
-# QuickPizza sob observação
+# QuickPizza: ambiente de observabilidade
 
-Este repositório reúne a aplicação QuickPizza e os recursos usados para acompanhar seu funcionamento na atividade de DevOps Tools.
+Projeto da disciplina **DevOps Tools**. O ambiente executa a aplicação QuickPizza em containers e acompanha seu uso de recursos e disponibilidade.
 
-## Colocar o ambiente no ar
+## Componentes
 
-Requisitos: Docker Engine, Docker Compose e portas 3000, 3001, 3333, 8080 e 9090 livres. Para os testes de carga, também é necessário Java 8 ou superior e Apache JMeter 5.6.3.
+- **QuickPizza:** aplicação web, acessível na porta 3333.
+- **cAdvisor:** coleta métricas dos containers.
+- **Prometheus:** consulta e armazena métricas a cada 15 segundos.
+- **Grafana:** apresenta os indicadores em um dashboard.
+- **Uptime Kuma:** verifica se a QuickPizza responde por HTTP e mantém o histórico.
+- **Discord:** recebe os avisos de indisponibilidade e recuperação configurados no Uptime Kuma.
+- **Apache JMeter:** gera requisições para o teste de carga.
 
-Na raiz do projeto, crie o arquivo local de variáveis na primeira execução e inicie os serviços:
+## Pré-requisitos
+
+- Docker Engine com o comando `docker compose`.
+- Portas `3000`, `3001`, `3333`, `8080` e `9090` livres.
+- Para executar o teste de carga: Java 8 ou superior e Apache JMeter 5.6.3.
+
+## Iniciar o ambiente
+
+Execute os comandos a partir da raiz do repositório.
+
+O Uptime Kuma usa o volume externo `monitoramento_kuma-dados`. Crie-o antes da primeira inicialização:
+
+```bash
+docker volume create monitoramento_kuma-dados
+```
+
+Esse comando preserva o volume se ele já existir. Em uma instalação nova, o Kuma iniciará sem os monitores e o histórico da outra máquina; configure o monitor novamente pela interface.
+
+Crie o arquivo local de variáveis e inicie os serviços:
 
 ```bash
 cp .env.example .env
 docker compose config
 docker compose up -d --build
+docker compose ps
 ```
 
-O `.env` é local e não deve ser enviado ao Git. Sem ele, o Compose usa os valores padrão definidos no projeto.
+O `.env` é local e não deve ser enviado ao Git. Se não houver um `.env`, o Compose usará os valores padrão definidos nos arquivos do projeto.
 
-Confira os containers e a resposta da aplicação:
+Confira se a aplicação responde:
 
 ```bash
-docker compose ps
 curl -i http://localhost:3333/health
 ```
 
-A resposta esperada para `/health` é HTTP 200.
+A resposta esperada é HTTP `200`.
 
-## Onde acessar
+## Acessar os serviços
 
-- QuickPizza: http://localhost:3333
-- Grafana: http://localhost:3000
-- Prometheus: http://localhost:9090
-- cAdvisor: http://localhost:8080
-- Uptime Kuma: http://localhost:3001
+| Serviço | Endereço | Uso |
+|---|---|---|
+| QuickPizza | http://localhost:3333 | Aplicação |
+| Grafana | http://localhost:3000 | Dashboard |
+| Prometheus | http://localhost:9090 | Métricas e alvos de coleta |
+| cAdvisor | http://localhost:8080 | Métricas dos containers |
+| Uptime Kuma | http://localhost:3001 | Monitor HTTP e histórico |
 
-No primeiro acesso ao Grafana, defina a senha da conta. Se precisar configurar a fonte de dados manualmente, use `http://prometheus:9090`. O dashboard exportado está em `grafana/dashboards/`.
+## Configurar o Grafana
 
-## De onde vêm os dados
+Em uma instalação nova, entre no Grafana e configure a fonte de dados Prometheus:
 
-O cAdvisor observa os containers e publica métricas. O Prometheus consulta o cAdvisor a cada 15 segundos e guarda as séries no volume persistente. O Grafana consulta o Prometheus e apresenta os painéis.
+1. Abra **Connections → Data sources** e adicione **Prometheus**.
+2. Em **Prometheus server URL**, informe `http://prometheus:9090`.
+3. Salve e teste a conexão.
+4. Importe o arquivo JSON do dashboard que está em `grafana/dashboards/`.
 
-O dashboard QuickPizza acompanha:
+A URL da fonte de dados usa o nome `prometheus` porque o Grafana acessa o Prometheus pela rede Docker. No primeiro acesso, troque a senha padrão do Grafana.
 
-- **CPU:** taxa de uso do container.
-- **Memória:** memória de trabalho utilizada.
-- **Rede:** bytes recebidos e enviados por segundo.
-- **Atividade:** tempo desde a última observação do container pelo cAdvisor.
+## Métricas e dashboard
 
-As consultas de rede são separadas: `container_network_receive_bytes_total` representa entrada; `container_network_transmit_bytes_total` representa saída. No painel, identifique as linhas como **Entrada** e **Saída**.
+O cAdvisor coleta as métricas dos containers. O Prometheus consulta o cAdvisor e armazena os dados; o Grafana usa essas séries para desenhar o dashboard.
 
-## Acompanhar disponibilidade e alertas
+O dashboard QuickPizza contém painéis para:
 
-No Uptime Kuma, o monitor HTTP verifica:
+- **CPU:** taxa de uso do processador pelo container.
+- **Memória RAM:** memória de trabalho usada pelo container.
+- **Rede:** bytes recebidos (**Entrada**) e transmitidos (**Saída**) por segundo.
+- **Atividade:** tempo de execução do container conforme a métrica configurada no painel.
 
-```text
-http://quickpizza:3333/health
-```
+As consultas de rede são separadas: `container_network_receive_bytes_total` representa entrada e `container_network_transmit_bytes_total` representa saída. Se o container reiniciar, o tempo de atividade volta a contar a partir do novo início.
 
-O intervalo configurado é de 20 segundos. O Uptime Kuma mantém o histórico de mudanças de estado e envia notificações ao Discord quando a aplicação fica indisponível ou se recupera.
+Para conferir a coleta, abra http://localhost:9090/targets e verifique se os alvos configurados estão como **UP**.
 
-O webhook do Discord deve ser cadastrado diretamente no Uptime Kuma. Ele é secreto e não deve aparecer neste repositório, no README ou nas capturas de tela.
+## Configurar o monitor e as notificações
 
-## Reproduzir os cenários
+Na interface do Uptime Kuma, crie um monitor do tipo **HTTP(s)** com estes dados:
+
+| Campo | Valor |
+|---|---|
+| Apelido | QuickPizza Health |
+| URL | `http://quickpizza:3333/health` |
+| Intervalo | 20 segundos |
+
+O endereço `quickpizza` é o nome do serviço na rede Docker. Não use `localhost` nessa URL: dentro do container, `localhost` apontaria para o próprio Kuma.
+
+Configure a integração com Discord na área de notificações do Uptime Kuma e associe-a ao monitor. O webhook é secreto: não o inclua neste README, no repositório ou em capturas de tela.
+
+## Executar os cenários de disponibilidade
 
 ### Indisponibilidade
 
@@ -68,67 +107,4 @@ O webhook do Discord deve ser cadastrado diretamente no Uptime Kuma. Ele é secr
 docker compose stop quickpizza
 ```
 
-Aguarde a verificação do Uptime Kuma. Confira a mudança de estado, o alerta no Discord e o evento no histórico.
-
-### Recuperação
-
-```bash
-docker compose start quickpizza
-```
-
-Aguarde o Uptime Kuma reconhecer a recuperação e confira a notificação e o histórico.
-
-### Carga com JMeter
-
-O plano `teste.jmx` usa 150 usuários virtuais, 10 repetições por usuário e faz requisições HTTP para `/health`. Para executar em modo de linha de comando a partir da raiz do projeto:
-
-```bash
-PASTA="$HOME/quickpizza-carga-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$PASTA"
-
-~/apache-jmeter-5.6.3/bin/jmeter \
-  -n \
-  -t teste.jmx \
-  -l "$PASTA/resultados.jtl" \
-  -e \
-  -o "$PASTA/relatorio-html"
-```
-
-Durante a execução, acompanhe CPU, memória e rede no Grafana. O comando guarda os resultados e o relatório HTML na pasta criada em `$HOME`.
-
-Em uma execução acompanhada, o teste concluiu 1.500 requisições, sem erros HTTP. O tempo médio foi de 5 ms, o máximo de 538 ms e a vazão aproximada de 25,1 requisições por segundo. Essa execução mediu o endpoint `/health`; os valores descrevem esse endpoint.
-
-## Evidências e arquivos do projeto
-
-Organize as capturas para que cada evidência seja fácil de localizar:
-
-```text
-screenshots/
-├── grafana/
-├── uptime-kuma/
-├── discord/
-└── jmeter/
-```
-
-Inclua imagens do dashboard durante a carga, do monitor e histórico do Uptime Kuma, dos alertas de queda e recuperação e da configuração e resultado do JMeter.
-
-Arquivos principais:
-
-- `docker-compose.yml`: definição dos serviços e da rede.
-- `quickpizza/Dockerfile`: construção da imagem da aplicação.
-- `prometheus/prometheus.yml`: alvos e intervalo de coleta.
-- `grafana/dashboards/`: definição exportada do dashboard.
-- `.env.example`: exemplo das variáveis locais.
-- `teste.jmx`: plano do JMeter.
-
-Os dados do Grafana, do Prometheus e do Uptime Kuma devem ficar em volumes nomeados definidos no Compose. `docker compose down` para o ambiente sem apagar esses volumes.
-
-## Encerrar o ambiente
-
-```bash
-docker compose down
-```
-
-## Segurança
-
-Não versione `.env`, senhas, tokens ou webhooks. O `.env.example` deve conter apenas nomes de variáveis e valores de exemplo, sem segredos.
+Aguarde o Uptime Kuma detectar a falha. Confira a mudança de estado, o evento no histórico e o
