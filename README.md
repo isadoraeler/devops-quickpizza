@@ -1,6 +1,6 @@
 # QuickPizza - Monitoramento DevOps
 
-Projeto final da disciplina DevOps Tools. O ambiente executa a aplicação QuickPizza em container e utiliza ferramentas de observabilidade para acompanhar métricas, disponibilidade e comportamento durante testes de carga.
+Projeto da disciplina DevOps Tools. O ambiente executa a aplicação QuickPizza em container e utiliza ferramentas de observabilidade para acompanhar métricas, disponibilidade e comportamento durante testes de carga.
 
 ## Objetivos
 
