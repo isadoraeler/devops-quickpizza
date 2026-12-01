@@ -50,6 +50,16 @@ services:
     networks:
       - monitoramento
 
+  uptime-kuma:
+    image: louislam/uptime-kuma:2-slim
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - monitoramento
+
 networks:
   monitoramento:
     driver: bridge
@@ -57,3 +67,6 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  uptime_kuma_data:
+    external: true
+    name: monitoramento_kuma-dados
